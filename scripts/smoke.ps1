@@ -41,6 +41,8 @@ function Click($x, $y) { [void][W]::PostMessageW((Window), 0x202, [IntPtr]0, (At
 function Tray($event, $x = 800, $y = 744) { [void][W]::PostMessageW((Window), 0x8001, (At $x $y), [IntPtr]($event -bor (1 -shl 16))) }
 
 (New-Object -ComObject Shell.Application).MinimizeAll()
+$note = [W]::FindWindowW('#32770', 'System Properties') # the runner's own message about its paging file
+if ($note -ne [IntPtr]::Zero) { [void][W]::PostMessageW($note, 0x10, [IntPtr]0, [IntPtr]0) }
 if ($Mode -eq 'winrust') {
     New-Item -ItemType Directory -Force "$env:ProgramData\WinRust" | Out-Null
     Set-Content "$env:ProgramData\WinRust\tray-all.txt" 1
@@ -101,10 +103,10 @@ Until 'a click on the tray icon opens it' { Open }
 Start-Sleep 1; Shot 'readonly'
 State 'nobody'; Start-Sleep 3; Shot 'nobody'
 State 'devices'; Start-Sleep 2; Shot 'devices'
-Click 320 76 # the clipboard button of the first device
+Click 304 76 # the clipboard button of the first device
 Until 'sends the clipboard' { Called 'send_clipboard {"device":"a"}' }
 Start-Sleep 3; Shot 'sending'
-Click 320 76 # now the same place cancels
+Click 304 76 # now the same place cancels
 Until 'cancels' { Called 'transfer_cancel {"device":"a"}' }
 Start-Sleep 1
 

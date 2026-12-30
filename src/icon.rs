@@ -1,25 +1,22 @@
-//! The tray icon: a cat's head, drawn at the exact size the tray asks for. A dot says that somebody wants to send something.
+//! The tray icon: waves around a point, open at the bottom, as people know them from AirDrop. Drawn at the exact size the
+//! tray asks for. A dot says that somebody wants to send something.
 
 const GRID: f32 = 16.0;
 const SAMPLES: i32 = 8;
-
-fn triangle(x: f32, y: f32, p: [(f32, f32); 3]) -> bool {
-    let side = |a: (f32, f32), b: (f32, f32)| (x - b.0) * (a.1 - b.1) - (a.0 - b.0) * (y - b.1);
-    let (a, b, c) = (side(p[0], p[1]), side(p[1], p[2]), side(p[2], p[0]));
-    (a >= 0.0 && b >= 0.0 && c >= 0.0) || (a <= 0.0 && b <= 0.0 && c <= 0.0)
-}
 
 fn ellipse(x: f32, y: f32, cx: f32, cy: f32, rx: f32, ry: f32) -> bool {
     ((x - cx) / rx).powi(2) + ((y - cy) / ry).powi(2) <= 1.0
 }
 
-fn head(x: f32, y: f32) -> bool {
-    let m = if x > 8.0 { 16.0 - x } else { x }; // the right half mirrors the left one
-    let ear = triangle(m, y, [(1.4, 1.2), (1.5, 8.6), (7.0, 4.6)]);
-    let face = ellipse(x, y, 8.0, 9.2, 6.9, 5.7);
-    // the drop: an arrow down, cut out of the face
-    let arrow = (m > 7.2 && (5.6..9.6).contains(&y)) || triangle(m, y, [(4.9, 9.2), (8.1, 9.2), (8.1, 12.6)]);
-    (ear || face) && !arrow
+/// (from, to) the middle. Three thin rings blur into each other in a small icon, so that gets two.
+const FEW: &[(f32, f32)] = &[(3.5, 4.9), (6.4, 7.9)];
+const MANY: &[(f32, f32)] = &[(2.8, 3.7), (4.8, 5.7), (6.9, 7.8)];
+
+fn waves(x: f32, y: f32, rings: &[(f32, f32)]) -> bool {
+    let (dx, dy) = ((x - 8.0).abs(), y - 8.0);
+    let far = dx.hypot(dy);
+    let open = dy > 0.0 && dx < dy * 0.75; // the wedge below the point
+    far <= 1.7 || (!open && rings.iter().any(|r| (r.0..=r.1).contains(&far)))
 }
 
 fn dot(x: f32, y: f32) -> Option<bool> {
@@ -28,6 +25,7 @@ fn dot(x: f32, y: f32) -> Option<bool> {
 
 /// `size` x `size` pixels, top row first, each 0xAARRGGBB with straight alpha. `badge`: the colour of the dot.
 pub fn render(size: i32, ink: u32, badge: Option<u32>) -> Vec<u32> {
+    let rings = if size < 28 { FEW } else { MANY };
     let step = GRID / (size * SAMPLES) as f32;
     let mut out = Vec::with_capacity((size * size) as usize);
     for i in 0..size * size {
@@ -39,7 +37,7 @@ pub fn render(size: i32, ink: u32, badge: Option<u32>) -> Vec<u32> {
             match badge.and(dot(x, y)) {
                 Some(true) => b += 1,
                 Some(false) => {} // a gap around the dot
-                None => a += head(x, y) as i32,
+                None => a += waves(x, y, rings) as i32,
             }
         }
         let n = a + b;
@@ -63,8 +61,10 @@ mod tests {
     }
 
     #[test]
-    fn the_head_is_symmetric() {
+    fn it_is_symmetric_and_open_at_the_bottom() {
         let p = render(32, 0xFFFFFF, None);
         assert!((0..32).all(|y| (0..16).all(|x| p[y * 32 + x] == p[y * 32 + 31 - x])));
+        let row = |y: usize| p[y * 32 + 16] >> 24;
+        assert!(row(1) > 200 && row(16) > 200 && row(30) == 0);
     }
 }

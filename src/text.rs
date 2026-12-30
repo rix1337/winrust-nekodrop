@@ -61,7 +61,7 @@ const TABLE: &[[&str; 6]] = &[
     ["Search", "Commands in WinRust search", "Befehle in der WinRust-Suche", "Commandes dans la recherche WinRust", "Comandos en la búsqueda de WinRust", "Команды в поиске WinRust"],
     ["About", "About NekoDrop Bar", "Über NekoDrop Bar", "À propos de NekoDrop Bar", "Acerca de NekoDrop Bar", "О программе NekoDrop Bar"],
     ["Exit", "Exit", "Beenden", "Quitter", "Salir", "Выход"],
-    ["Welcome", "Start NekoDrop Bar with Windows?\n\nThe cat is now in the tray. Click it to see the devices nearby.", "NekoDrop Bar mit Windows starten?\n\nDie Katze ist jetzt im Infobereich. Ein Klick zeigt die Geräte in der Nähe.", "Démarrer NekoDrop Bar avec Windows ?\n\nLe chat est maintenant dans la zone de notification. Cliquez dessus pour voir les appareils à proximité.", "¿Iniciar NekoDrop Bar con Windows?\n\nEl gato ya está en el área de notificación. Haz clic para ver los dispositivos cercanos.", "Запускать NekoDrop Bar вместе с Windows?\n\nКот уже в области уведомлений. Нажмите на него, чтобы увидеть устройства рядом."],
+    ["Welcome", "Start NekoDrop Bar with Windows?\n\nThe icon is now in the tray. Click it to see the devices nearby.", "NekoDrop Bar mit Windows starten?\n\nDas Symbol ist jetzt im Infobereich. Ein Klick zeigt die Geräte in der Nähe.", "Démarrer NekoDrop Bar avec Windows ?\n\nL'icône est maintenant dans la zone de notification. Cliquez dessus pour voir les appareils à proximité.", "¿Iniciar NekoDrop Bar con Windows?\n\nEl icono ya está en el área de notificación. Haz clic para ver los dispositivos cercanos.", "Запускать NekoDrop Bar вместе с Windows?\n\nЗначок уже в области уведомлений. Нажмите на него, чтобы увидеть устройства рядом."],
 ];
 
 pub fn text(l: Lang, key: &str, arg: &str) -> String {

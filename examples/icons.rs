@@ -13,10 +13,10 @@ fn png(size: u32, px: &[u32]) -> Vec<u8> {
     out
 }
 
-/// The cat, white on a round blue-green tile.
+/// The waves, white on a round blue tile.
 fn tile(size: i32) -> Vec<u32> {
-    let cat_size = (size as f32 * 0.68).round() as i32;
-    let (cat, off) = (icon::render(cat_size, 0xFFFFFF, None), (size - cat_size) / 2);
+    let inner = (size as f32 * 0.74).round() as i32;
+    let (waves, off) = (icon::render(inner, 0xFFFFFF, None), (size - inner) / 2);
     let (half, radius) = (size as f32 / 2.0, size as f32 * 0.22);
     (0..size * size).map(|i| {
         let (x, y) = (i % size, i / size);
@@ -24,11 +24,11 @@ fn tile(size: i32) -> Vec<u32> {
         let out = d(x).max(0.0).hypot(d(y).max(0.0)) + d(x).max(d(y)).min(0.0) - radius;
         let alpha = ((0.5 - out).clamp(0.0, 1.0) * 255.0) as u32;
         let (cx, cy) = (x - off, y - off);
-        let a = if (0..cat_size).contains(&cx) && (0..cat_size).contains(&cy) { cat[(cy * cat_size + cx) as usize] >> 24 } else { 0 };
+        let a = if (0..inner).contains(&cx) && (0..inner).contains(&cy) { waves[(cy * inner + cx) as usize] >> 24 } else { 0 };
         let t = y as f32 / size as f32;
         let ground = |from: f32, to: f32| (from + (to - from) * t) as u32;
         let mix = |g: u32| (g * (255 - a) + 255 * a) / 255;
-        alpha << 24 | mix(ground(20.0, 10.0)) << 16 | mix(ground(158.0, 98.0)) << 8 | mix(ground(166.0, 150.0))
+        alpha << 24 | mix(ground(64.0, 0.0)) << 16 | mix(ground(176.0, 112.0)) << 8 | mix(ground(255.0, 240.0))
     }).collect()
 }
 
