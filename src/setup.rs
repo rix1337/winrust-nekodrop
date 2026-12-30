@@ -9,6 +9,7 @@ const NAME: &str = "NekoDrop Bar";
 pub struct Config {
     pub auto: bool,     // alert when somebody wants to send something, and when it has arrived
     pub sound: bool,    // with a sound
+    pub single: bool,   // on the WinRust bar, hide NekoDrop's own icon while this one is there
     pub folder: String, // NekoDrop's, when it is not where its setup puts it
 }
 
@@ -24,13 +25,13 @@ fn settings_file() -> PathBuf {
 pub fn load() -> Option<Config> {
     let t = std::fs::read_to_string(settings_file()).ok()?;
     let get = |k: &str| t.lines().find_map(|l| l.trim_start_matches('\u{feff}').split_once('=').filter(|(n, _)| n.trim() == k).map(|(_, v)| v.trim()));
-    Some(Config { auto: get("Alert") != Some("0"), sound: get("Sound") != Some("0"), folder: get("NekoDropFolder").unwrap_or_default().into() })
+    Some(Config { auto: get("Alert") != Some("0"), sound: get("Sound") != Some("0"), single: get("OneIcon") != Some("0"), folder: get("NekoDropFolder").unwrap_or_default().into() })
 }
 
 pub fn save(c: &Config) {
     let f = settings_file();
     _ = f.parent().map(std::fs::create_dir_all);
-    _ = std::fs::write(f, format!("; NekoDropFolder: only when NekoDrop is not where its setup puts it\nAlert={}\nSound={}\nNekoDropFolder={}\n", c.auto as u8, c.sound as u8, c.folder));
+    _ = std::fs::write(f, format!("; NekoDropFolder: only when NekoDrop is not where its setup puts it\nAlert={}\nSound={}\nOneIcon={}\nNekoDropFolder={}\n", c.auto as u8, c.sound as u8, c.single as u8, c.folder));
 }
 
 /// The Windows language, or the one picked in WinRust.
@@ -75,8 +76,42 @@ pub fn set_commands(on: bool) {
     ));
 }
 
+const OURS: &str = "nekodrop.exe # hidden by NekoDrop Bar";
+
+/// The list of icons the WinRust bar leaves out. Only our own line in it is ever touched. Tells whether that changed it.
+pub fn hide_nekodrops_icon(on: bool) -> bool {
+    let file = appdata().join("topbar-hide-tray-icons.txt");
+    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let new = hidden_list(&old, on);
+    if new == old { return false; }
+    if new.is_empty() { std::fs::remove_file(file).is_ok() } else { std::fs::write(file, new).is_ok() }
+}
+
+fn hidden_list(old: &str, on: bool) -> String {
+    let has = old.lines().any(|l| l.trim() == OURS);
+    if has == on { return old.into(); }
+    if on { return format!("{old}{}{OURS}\n", if old.is_empty() || old.ends_with('\n') { "" } else { "\n" }); }
+    old.lines().filter(|l| l.trim() != OURS).map(|l| format!("{l}\n")).collect()
+}
+
 /// The program may have been moved since: what was switched on points to where it is now.
 pub fn refresh() {
     if starts_with_windows() { set_start_with_windows(true); }
     if has_commands() { set_commands(true); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_list_of_hidden_icons_keeps_what_the_user_put_there() {
+        let mine = "steam.exe\n# a note";
+        let with = hidden_list(mine, true);
+        assert_eq!(with, format!("steam.exe\n# a note\n{OURS}\n"));
+        assert_eq!(hidden_list(&with, true), with);
+        assert_eq!(hidden_list(&with, false), "steam.exe\n# a note\n");
+        assert_eq!(hidden_list(&hidden_list("", true), false), "");
+        assert_eq!(hidden_list("nekodrop.exe\n", false), "nekodrop.exe\n"); // the user's own line
+    }
 }

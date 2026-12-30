@@ -62,6 +62,7 @@ const TABLE: &[[&str; 6]] = &[
     ["TipAsk", "{} wants to send something", "{} möchte etwas senden", "{} veut envoyer quelque chose", "{} quiere enviar algo", "{} хочет что-то отправить"],
     ["MenuPanel", "Show devices", "Geräte zeigen", "Afficher les appareils", "Mostrar dispositivos", "Показать устройства"],
     ["MenuAuto", "Alert me when something arrives", "Melden, wenn etwas ankommt", "M'alerter à la réception", "Avisarme al recibir algo", "Уведомлять при получении"],
+    ["MenuSingle", "Hide NekoDrop's own icon", "Eigenes Symbol von NekoDrop ausblenden", "Masquer l'icône de NekoDrop", "Ocultar el icono de NekoDrop", "Скрыть значок самого NekoDrop"],
     ["Startup", "Start with Windows", "Mit Windows starten", "Démarrer avec Windows", "Iniciar con Windows", "Запускать вместе с Windows"],
     ["Search", "Commands in WinRust search", "Befehle in der WinRust-Suche", "Commandes dans la recherche WinRust", "Comandos en la búsqueda de WinRust", "Команды в поиске WinRust"],
     ["About", "About NekoDrop Bar", "Über NekoDrop Bar", "À propos de NekoDrop Bar", "Acerca de NekoDrop Bar", "О программе NekoDrop Bar"],

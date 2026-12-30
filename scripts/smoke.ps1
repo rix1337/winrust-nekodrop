@@ -43,7 +43,7 @@ function Tray($event, $x = 800, $y = 744) { [void][W]::PostMessageW((Window), 0x
 (New-Object -ComObject Shell.Application).MinimizeAll()
 $note = [W]::FindWindowW('#32770', 'System Properties') # the runner's own message about its paging file
 if ($note -ne [IntPtr]::Zero) { [void][W]::PostMessageW($note, 0x10, [IntPtr]0, [IntPtr]0) }
-if ($Mode -eq 'winrust') {
+if ($Mode -ne 'windows') {
     New-Item -ItemType Directory -Force "$env:ProgramData\WinRust" | Out-Null
     Set-Content "$env:ProgramData\WinRust\tray-all.txt" 1
     $setup = "$env:RUNNER_TEMP\WinRust.exe"
@@ -77,9 +77,18 @@ if ($Mode -eq 'real') {
     }
     Write-Host "NekoDrop $($v.tag_name) answers: $state"
     Start-Sleep 2; Shot 'real-running'
+    $list = "$env:APPDATA\topbar-hide-tray-icons.txt"
+    Check 'NekoDrop is on the list of hidden icons' ((Get-Content $list) -like 'nekodrop.exe*')
     Check 'the real NekoDrop answers through its bridge' ($state -eq 'ReadOnly' -or $state -like 'Devices*')
     & $Exe --quit
     Until 'quits' { -not (Get-Process nekodrop-bar -ErrorAction SilentlyContinue) }
+    Check 'the list is as before' (-not (Test-Path $list))
+    Start-Sleep 3; Shot 'real-icon-back'
+    # now with NekoDrop's icon there first, and two copies started at once
+    & $Exe --quiet; & $Exe --quiet; Start-Sleep 4; Shot 'real-one-icon'
+    Check 'two starts at once make one copy' (@(Get-Process nekodrop-bar).Count -eq 1)
+    & $Exe --quit
+    Until 'quits again' { -not (Get-Process nekodrop-bar -ErrorAction SilentlyContinue) }
     Check 'its bridge ends with it' (-not (Get-Process nekodrop-mcp -ErrorAction SilentlyContinue))
     Write-Host "all good after $([int]$clock.Elapsed.TotalSeconds) s"; exit 0
 }

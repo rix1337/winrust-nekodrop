@@ -5,7 +5,7 @@ use windows_sys::Win32::{
     Foundation::*,
     Graphics::{Dwm::DwmSetWindowAttribute, Gdi::*},
     Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC},
-    System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
+    System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
     UI::{Controls::{Dialogs::*, WM_MOUSELEAVE}, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 use winrust_common::style;
@@ -112,6 +112,21 @@ impl App {
                 n.Anonymous.uVersion = NOTIFYICON_VERSION_4;
                 Shell_NotifyIconW(NIM_SETVERSION, &n);
             }
+        }
+    }
+}
+
+/// One icon for NekoDrop on the WinRust bar, not two. The bar looks at its list only when an icon is added, so one that is
+/// there already is taken away as well, and asked back when this program goes.
+unsafe fn one_icon(on: bool) {
+    let on = on && look::winrust();
+    let changed = setup::hide_nekodrops_icon(on);
+    unsafe {
+        if on {
+            for h in windows_of("nekodrop.exe") { Shell_NotifyIconW(NIM_DELETE, &notify(h)); } // it uses the number 1, too
+        } else if changed {
+            let created = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
+            for h in windows_of("nekodrop.exe") { PostMessageW(h, created, 0, 0); }
         }
     }
 }
@@ -337,7 +352,7 @@ unsafe fn key(h: HWND, k: u16) {
 }
 
 unsafe fn menu(h: HWND, x: i32, y: i32) {
-    let Some((lang, auto, sound)) = with(|a| (a.lang, a.config.auto, a.config.sound)) else { return };
+    let Some((lang, auto, sound, single)) = with(|a| (a.lang, a.config.auto, a.config.sound, a.config.single)) else { return };
     let t = |k: &str| wide(&text(lang, k, ""));
     unsafe {
         style::set_menu_theme(look::is_light(look::now().bg));
@@ -350,6 +365,7 @@ unsafe fn menu(h: HWND, x: i32, y: i32) {
         line();
         row(3, "MenuAuto", auto);
         if auto { row(8, "MenuSound", sound); }
+        if look::winrust() { row(9, "MenuSingle", single); }
         row(4, "Startup", setup::starts_with_windows());
         if setup::has_winrust() { row(5, "Search", setup::has_commands()); }
         line();
@@ -364,6 +380,10 @@ unsafe fn menu(h: HWND, x: i32, y: i32) {
             1 => show_all(h),
             2 => open_nekodrop(h),
             3 => { with(|a| { a.config.auto = !auto; setup::save(&a.config) }); }
+            9 => {
+                with(|a| { a.config.single = !single; setup::save(&a.config) });
+                one_icon(!single);
+            }
             8 => { with(|a| { a.config.sound = !sound; setup::save(&a.config) }); }
             4 => setup::set_start_with_windows(!setup::starts_with_windows()),
             5 => setup::set_commands(!setup::has_commands()),
@@ -542,6 +562,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
             }
             WM_DESTROY => {
                 Shell_NotifyIconW(NIM_DELETE, &notify(h));
+                one_icon(false);
                 APP.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.take())); // ends the thread, and with it the bridge
                 PostQuitMessage(0);
             }
@@ -553,7 +574,9 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                 });
                 changed(h);
             }
-            _ if m == CREATED.with(|c| *c) && m != 0 => { with(|a| a.tray(h, true)); }
+            _ if m == CREATED.with(|c| *c) && m != 0 => {
+                if let Some(single) = with(|a| { a.tray(h, true); a.config.single }) { one_icon(single) }
+            }
             _ => return DefWindowProcW(h, m, w, l),
         }
         0
@@ -577,7 +600,7 @@ pub fn run() {
     let at = |a: &str| args.iter().position(|x| x.eq_ignore_ascii_case(a));
     let has = |a: &str| at(a).is_some();
     let loaded = setup::load();
-    let config = loaded.clone().unwrap_or(Config { auto: true, sound: true, ..Config::default() });
+    let config = loaded.clone().unwrap_or(Config { auto: true, sound: true, single: true, ..Config::default() });
     if let Some(i) = at("--check") {
         // for bug reports: what the panel would show, without names
         let v = match Client::new(config.folder).look() { View::Devices(d) => format!("Devices: {}", d.len()), v => format!("{v:?}") };
@@ -588,19 +611,29 @@ pub fn run() {
     let files: Vec<String> = at("--send").map(|i| args[i + 1..].iter().map(absolute).collect()).unwrap_or_default();
     unsafe {
         let class = wide(CLASS);
-        let running = FindWindowW(class.as_ptr(), null());
+        let mut running = FindWindowW(class.as_ptr(), null());
         if has("--uninstall") || has("--quit") {
             if !running.is_null() { pass(running, QUIT, ""); }
             if has("--uninstall") {
                 setup::set_start_with_windows(false);
                 setup::set_commands(false);
+                setup::hide_nekodrops_icon(false);
             }
             return;
+        }
+        // Windows closes it with the process. Another copy may be starting right now and have no window yet.
+        CreateMutexW(null(), 0, wide("Local\\NekoDropBar").as_ptr());
+        let second = GetLastError() == ERROR_ALREADY_EXISTS;
+        for _ in 0..50 {
+            if !second || !running.is_null() { break; }
+            std::thread::sleep(Duration::from_millis(100));
+            running = FindWindowW(class.as_ptr(), null());
         }
         if !running.is_null() {
             return if files.is_empty() { pass(running, SHOW, "") } else { pass(running, FILES, &files.join("\n")) };
         }
 
+        // no window after 5 s: the other copy was on its way out
         let inst = GetModuleHandleW(null());
         RegisterClassW(&WNDCLASSW { style: CS_DROPSHADOW, lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: class.as_ptr(), hCursor: LoadCursorW(null_mut(), IDC_ARROW), hIcon: LoadIconW(inst, std::ptr::without_provenance(1)), ..Default::default() });
         let h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_ACCEPTFILES, class.as_ptr(), wide("NekoDrop Bar").as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), inst, null());
@@ -608,7 +641,7 @@ pub fn run() {
         let (tx, rx) = channel();
         let folder = config.folder.clone();
         APP.set(Some(App { config, lang: setup::language(), view: View::Looking, asks: tx, known: vec![], moved: None, staged: vec![], arrived: None, alert: false, note: None, hot: None, key: None, scroll: 0, anchor: None, icon: null_mut(), shown: None }));
-        with(|a| a.tray(h, true));
+        if let Some(single) = with(|a| { a.tray(h, true); a.config.single }) { one_icon(single) }
         let win = h as usize;
         let talk = std::thread::spawn(move || {
             let post = |m, p: *mut core::ffi::c_void| { PostMessageW(win as HWND, m, 0, p as LPARAM); };

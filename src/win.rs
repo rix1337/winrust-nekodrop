@@ -1,7 +1,7 @@
 //! Small Win32 helpers: wide strings, registry values, message boxes, the settings file.
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
-    Foundation::HWND,
+    Foundation::{HWND, LPARAM},
     System::Registry::*,
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
@@ -51,4 +51,18 @@ pub fn say(owner: HWND, text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESUL
 pub fn open(target: &str) -> bool {
     let r = unsafe { ShellExecuteW(null_mut(), null(), wide(target).as_ptr(), null(), null(), SW_SHOWNORMAL) };
     r as isize > 32
+}
+
+/// The top-level windows of a program, also hidden ones.
+pub fn windows_of(exe: &str) -> Vec<HWND> {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> i32 {
+        let (pids, found) = unsafe { &mut *(l as *mut (Vec<u32>, Vec<HWND>)) };
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, &mut pid) };
+        if pids.contains(&pid) { found.push(h); }
+        1
+    }
+    let mut all = (winrust_common::proc::pids(exe), vec![]);
+    if !all.0.is_empty() { unsafe { EnumWindows(Some(each), &raw mut all as LPARAM) }; }
+    all.1
 }

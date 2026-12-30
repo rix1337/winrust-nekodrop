@@ -13,6 +13,7 @@ NekoDrop brings AirDrop, Quick Share, LocalSend and more to Windows. This small 
 - Send the clipboard with one button.
 - Alerts you like AirDrop does: a sound and a small card with **Accept** and **Decline**, then the progress, then a button that shows the file in its folder. Also for files NekoDrop accepts on its own. Alert and sound can be turned off, and neither interrupts a game or a presentation.
 - The icon gets a red dot while somebody waits for an answer.
+- One icon, not two: on the WinRust bar it takes the place of NekoDrop's own, which comes back when you close NekoDrop Bar. You can turn that off in the right-click menu. On the normal Windows taskbar, drag NekoDrop's icon behind the arrow.
 - Progress of every transfer, with a cancel button.
 - Arrow keys, Enter, Ctrl+V and Esc work too.
 - Follows your WinRust style and language live. Also works on the normal Windows taskbar.
@@ -44,7 +45,7 @@ NekoDrop takes up to 16 files at once, from a local drive. Zip a folder before s
 | `nekodrop-bar.exe --send <files>` | Shows the panel with these files, ready for a click on a device |
 | `nekodrop-bar.exe --check <file>` | Writes what it finds to a file, without device names. Useful in bug reports |
 | `nekodrop-bar.exe --quit` | Closes it |
-| `nekodrop-bar.exe --uninstall` | Closes it and removes the autostart entry and the search commands |
+| `nekodrop-bar.exe --uninstall` | Closes it, brings back NekoDrop's icon, and removes the autostart entry and the search commands |
 
 The settings file is `%APPDATA%\NekoDrop Bar\nekodrop-bar.ini`. Set `NekoDropFolder` there if NekoDrop is not where its setup puts it.
 

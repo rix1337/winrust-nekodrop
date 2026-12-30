@@ -20,7 +20,8 @@ pub struct Look {
 
 const fn rgb(v: u32) -> u32 { (v & 255) << 16 | (v & 0xFF00) | v >> 16 }
 
-fn winrust() -> bool {
+/// The WinRust bar is there.
+pub fn winrust() -> bool {
     unsafe { !FindWindowW(w!("topbar"), std::ptr::null()).is_null() }
 }
 
