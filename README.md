@@ -4,7 +4,7 @@
 
 <p align="center"><img src="media/request.png" width="380" alt="An iPad wants to send photos, with Accept and Decline"> <img src="media/files.png" width="380" alt="Three files wait for a click on a device"></p>
 
-NekoDrop brings AirDrop, Quick Share, LocalSend and more to Windows. This small panel puts its devices next to the tray, in the colors and font of your WinRust style. NekoDrop still does all the work and has to be installed.
+NekoDrop brings AirDrop, Quick Share, LocalSend and more to Windows. This small panel puts its devices next to the tray, in the colors and font of your WinRust style. NekoDrop still does all the work and has to be installed. The panel is titled "AirDrop" because that is what most people look for.
 
 ## Features
 
@@ -59,4 +59,4 @@ Run `nekodrop-bar.exe --uninstall`, then delete its folder and `%APPDATA%\NekoDr
 
 ## License
 
-[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. NekoDrop Bar is a separate program, not affiliated with NekoDrop, and contains none of its code or pictures.
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. NekoDrop Bar is a separate program, not affiliated with NekoDrop or Apple, and contains none of their code or pictures. AirDrop is a trademark of Apple Inc.

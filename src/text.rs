@@ -18,7 +18,7 @@ impl Lang {
 
 /// key, English, German, French, Spanish, Russian. `{}` is filled in.
 const TABLE: &[[&str; 6]] = &[
-    ["Looking", "Looking for NekoDrop…", "NekoDrop wird gesucht…", "Recherche de NekoDrop…", "Buscando NekoDrop…", "Поиск NekoDrop…"],
+    ["Looking", "Looking for devices…", "Geräte werden gesucht…", "Recherche d'appareils…", "Buscando dispositivos…", "Поиск устройств…"],
     ["Missing", "NekoDrop is not installed", "NekoDrop ist nicht installiert", "NekoDrop n'est pas installé", "NekoDrop no está instalado", "NekoDrop не установлен"],
     ["MissingHow", "This panel shows the devices NekoDrop finds.", "Diese Leiste zeigt die Geräte, die NekoDrop findet.", "Ce panneau montre les appareils que NekoDrop trouve.", "Este panel muestra los dispositivos que encuentra NekoDrop.", "Эта панель показывает устройства, найденные NekoDrop."],
     ["MissingFix", "Get NekoDrop", "NekoDrop laden", "Obtenir NekoDrop", "Obtener NekoDrop", "Скачать NekoDrop"],
@@ -53,12 +53,12 @@ const TABLE: &[[&str; 6]] = &[
     ["RevealLink", "Open link", "Link öffnen", "Ouvrir le lien", "Abrir enlace", "Открыть ссылку"],
     ["Dismiss", "Close", "Schließen", "Fermer", "Cerrar", "Закрыть"],
     ["MenuSound", "Alert sound", "Hinweiston", "Son d'alerte", "Sonido de aviso", "Звук уведомления"],
-    ["Sent", "Passed on to NekoDrop", "An NekoDrop übergeben", "Transmis à NekoDrop", "Entregado a NekoDrop", "Передано в NekoDrop"],
-    ["TooMany", "NekoDrop takes up to 16 files at once", "NekoDrop nimmt bis zu 16 Dateien auf einmal", "NekoDrop accepte 16 fichiers à la fois", "NekoDrop acepta hasta 16 archivos a la vez", "NekoDrop принимает до 16 файлов за раз"],
+    ["Sent", "Sending…", "Wird gesendet…", "Envoi en cours…", "Enviando…", "Отправка…"],
+    ["TooMany", "Up to 16 files at once", "Höchstens 16 Dateien auf einmal", "16 fichiers à la fois au maximum", "Hasta 16 archivos a la vez", "Не более 16 файлов за раз"],
     ["Folder", "Zip the folder first, then send the ZIP", "Ordner erst als ZIP packen, dann senden", "Compressez d'abord le dossier en ZIP", "Comprime antes la carpeta en un ZIP", "Сначала упакуйте папку в ZIP"],
     ["Path", "Only files on a local drive can be sent", "Nur Dateien auf einem lokalen Laufwerk", "Seulement des fichiers d'un disque local", "Solo archivos de una unidad local", "Только файлы с локального диска"],
     ["Pick", "Files to send to {}", "Dateien für {}", "Fichiers à envoyer à {}", "Archivos para {}", "Файлы для {}"],
-    ["Tip", "NekoDrop: {} nearby", "NekoDrop: {} in der Nähe", "NekoDrop : {} à proximité", "NekoDrop: {} cerca", "NekoDrop: рядом {}"],
+    ["Tip", "AirDrop: {} nearby", "AirDrop: {} in der Nähe", "AirDrop : {} à proximité", "AirDrop: {} cerca", "AirDrop: рядом {}"],
     ["TipAsk", "{} wants to send something", "{} möchte etwas senden", "{} veut envoyer quelque chose", "{} quiere enviar algo", "{} хочет что-то отправить"],
     ["MenuPanel", "Show devices", "Geräte zeigen", "Afficher les appareils", "Mostrar dispositivos", "Показать устройства"],
     ["MenuAuto", "Alert me when something arrives", "Melden, wenn etwas ankommt", "M'alerter à la réception", "Avisarme al recibir algo", "Уведомлять при получении"],
@@ -67,7 +67,7 @@ const TABLE: &[[&str; 6]] = &[
     ["Search", "Commands in WinRust search", "Befehle in der WinRust-Suche", "Commandes dans la recherche WinRust", "Comandos en la búsqueda de WinRust", "Команды в поиске WinRust"],
     ["About", "About NekoDrop Bar", "Über NekoDrop Bar", "À propos de NekoDrop Bar", "Acerca de NekoDrop Bar", "О программе NekoDrop Bar"],
     ["Exit", "Exit", "Beenden", "Quitter", "Salir", "Выход"],
-    ["Welcome", "Start NekoDrop Bar with Windows?\n\nThe icon is now in the tray. Click it to see the devices nearby.", "NekoDrop Bar mit Windows starten?\n\nDas Symbol ist jetzt im Infobereich. Ein Klick zeigt die Geräte in der Nähe.", "Démarrer NekoDrop Bar avec Windows ?\n\nL'icône est maintenant dans la zone de notification. Cliquez dessus pour voir les appareils à proximité.", "¿Iniciar NekoDrop Bar con Windows?\n\nEl icono ya está en el área de notificación. Haz clic para ver los dispositivos cercanos.", "Запускать NekoDrop Bar вместе с Windows?\n\nЗначок уже в области уведомлений. Нажмите на него, чтобы увидеть устройства рядом."],
+    ["Welcome", "Start AirDrop with Windows?\n\nThe icon is now in the tray. Click it to see the devices nearby.", "AirDrop mit Windows starten?\n\nDas Symbol ist jetzt im Infobereich. Ein Klick zeigt die Geräte in der Nähe.", "Démarrer AirDrop avec Windows ?\n\nL'icône est maintenant dans la zone de notification. Cliquez dessus pour voir les appareils à proximité.", "¿Iniciar AirDrop con Windows?\n\nEl icono ya está en el área de notificación. Haz clic para ver los dispositivos cercanos.", "Запускать AirDrop вместе с Windows?\n\nЗначок уже в области уведомлений. Нажмите на него, чтобы увидеть устройства рядом."],
 ];
 
 pub fn text(l: Lang, key: &str, arg: &str) -> String {

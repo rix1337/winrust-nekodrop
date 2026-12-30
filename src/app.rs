@@ -88,7 +88,7 @@ impl App {
             View::Closed => text(self.lang, "Closed", ""),
             View::Off => text(self.lang, "Off", ""),
             View::ReadOnly => text(self.lang, "ReadOnly", ""),
-            View::Looking | View::Failed(_) => "NekoDrop".into(),
+            View::Looking | View::Failed(_) => "AirDrop".into(),
         }
     }
 

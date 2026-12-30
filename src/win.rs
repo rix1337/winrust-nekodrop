@@ -44,7 +44,7 @@ pub fn delete_user_value(key: &str, name: &str) {
 }
 
 pub fn say(owner: HWND, text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    unsafe { MessageBoxW(owner, wide(text).as_ptr(), wide("NekoDrop Bar").as_ptr(), flags | MB_SETFOREGROUND) }
+    unsafe { MessageBoxW(owner, wide(text).as_ptr(), wide("AirDrop").as_ptr(), flags | MB_SETFOREGROUND) }
 }
 
 /// Opens a program or address the way a double click would.

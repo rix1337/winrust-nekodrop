@@ -72,7 +72,7 @@ pub fn set_commands(on: bool) {
     _ = file.parent().map(std::fs::create_dir_all);
     _ = std::fs::write(file, format!(
         "# name: NekoDrop Bar\n# author: rix1337\n# github: https://github.com/rix1337/winrust-nekodrop\n# description: nearby devices, sending and receiving with NekoDrop\n\
-         command NekoDrop: nearby devices = {q} --show\ncommand NekoDrop Bar: close = {q} --quit\n"
+         command AirDrop: nearby devices = {q} --show\ncommand AirDrop: close = {q} --quit\n"
     ));
 }
 

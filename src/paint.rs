@@ -229,7 +229,7 @@ impl Painter<'_> {
         let (s, l) = (self.s, self.s.look);
         let whole = self.clip;
         self.c.round(whole, 0.0, l.bg, whole);
-        self.write("NekoDrop", Rect::new(20, 9, 200, 30), 16, 600, l.text, LEFT);
+        self.write("AirDrop", Rect::new(20, 9, 200, 30), 16, 600, l.text, LEFT);
         for (h, g) in [(Hit::App, '\u{E8A7}'), (Hit::Close, '\u{E711}')] {
             if let Some((_, r)) = s.layout.hits.iter().find(|(x, _)| *x == h) { self.small(h, *r, g); }
         }
