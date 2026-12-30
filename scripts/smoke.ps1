@@ -20,6 +20,7 @@ public static class W {
 '@
 [void][W]::SetProcessDPIAware()
 $clock = [Diagnostics.Stopwatch]::StartNew()
+Write-Host "UAC: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA)"; whoami /groups | Select-String 'Mandatory Label'
 
 function Check($what, $ok) { if ($ok) { Write-Host "ok   $what" } else { Shot 'failed'; throw "FAILED: $what" } }
 function Until($what, [scriptblock]$test, $seconds = 15) {

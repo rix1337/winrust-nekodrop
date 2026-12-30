@@ -621,6 +621,7 @@ pub fn run() {
             }
             return;
         }
+        if running.is_null() && setup::started_again_as_user(&args) { return; }
         // Windows closes it with the process. Another copy may be starting right now and have no window yet.
         CreateMutexW(null(), 0, wide("Local\\NekoDropBar").as_ptr());
         let second = GetLastError() == ERROR_ALREADY_EXISTS;
