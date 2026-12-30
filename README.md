@@ -2,6 +2,8 @@
 <h1 align="center">NekoDrop Bar</h1>
 <p align="center"><a href="https://github.com/zheznanohana/nekodrop">NekoDrop</a> on the <a href="https://github.com/HuhDept/WinRust">WinRust</a> bar: the devices around you, one click away.</p>
 
+<p align="center"><img src="media/request.png" width="380" alt="An iPad wants to send photos, with Accept and Decline"> <img src="media/files.png" width="380" alt="Three files wait for a click on a device"></p>
+
 NekoDrop brings AirDrop, Quick Share, LocalSend and more to Windows. This small panel puts its devices next to the tray, in the colors and font of your WinRust style. NekoDrop still does all the work and has to be installed.
 
 ## Features

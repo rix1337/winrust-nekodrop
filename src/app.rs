@@ -18,6 +18,7 @@ const NIN_SELECT: u32 = WM_USER;
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 const NOTE: usize = 1; // the timer that takes a note away
 const NOTE_TIME: u32 = 5000;
+const SETTLE: Duration = Duration::from_millis(700);
 // what a second copy of the program passes on, in WM_COPYDATA
 const SHOW: usize = 1;
 const QUIT: usize = 2;
@@ -30,6 +31,7 @@ struct App {
     view: View,
     asks: Sender<Ask>,
     known: Vec<String>, // requests that opened the panel already
+    moved: Option<Instant>, // when a request last pushed the rows down
     staged: Vec<String>,
     note: Option<(String, Instant)>,
     hot: Option<Hit>,
@@ -159,7 +161,7 @@ unsafe fn show(h: HWND, activate: bool) {
 unsafe fn hide(h: HWND) {
     unsafe { ShowWindow(h, SW_HIDE) };
     with(|a| {
-        (a.hot, a.key, a.scroll) = (None, None, 0);
+        (a.hot, a.key, a.note, a.scroll) = (None, None, None, 0);
         a.staged.clear();
         a.asks.send(Ask::Open(false))
     });
@@ -331,6 +333,7 @@ unsafe fn new_view(h: HWND, v: View) {
         let now: Vec<String> = a.asking().filter_map(|d| d.ask.as_ref()).map(|k| k.id.clone()).collect();
         let new = now.iter().any(|k| !a.known.contains(k));
         a.known = now;
+        if new { a.moved = Some(Instant::now()); }
         // the list may have moved under the keyboard: a request must not get an Enter meant for something else
         a.key = None;
         unsafe { a.tray(h, false) };
@@ -391,6 +394,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                     }
                     WM_CONTEXTMENU => {
                         with(|a| a.anchor = Some(at));
+                        hide(h); // the menu would open behind it
                         menu(h, at.x, at.y);
                     }
                     _ => {}
@@ -431,7 +435,9 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
             }
             WM_LBUTTONUP => {
                 let (x, y) = logical(h, point(l));
-                if let Some(Some(hit)) = with(|a| a.layout().hit(x, y)) { click(h, hit) }
+                // a click meant for a device must not accept what has just taken its place
+                let hit = with(|a| a.layout().hit(x, y).filter(|_| a.moved.is_none_or(|m| m.elapsed() >= SETTLE)));
+                if let Some(Some(hit)) = hit { click(h, hit) }
             }
             WM_MOUSEWHEEL => {
                 with(|a| a.scroll = (a.layout().scroll - (w >> 16) as i16 as i32 / 2).max(0));
@@ -524,7 +530,7 @@ pub fn run() {
         if h.is_null() { return; }
         let (tx, rx) = channel();
         let folder = config.folder.clone();
-        APP.set(Some(App { config, lang: setup::language(), view: View::Looking, asks: tx, known: vec![], staged: vec![], note: None, hot: None, key: None, scroll: 0, anchor: None, icon: null_mut(), shown: None }));
+        APP.set(Some(App { config, lang: setup::language(), view: View::Looking, asks: tx, known: vec![], moved: None, staged: vec![], note: None, hot: None, key: None, scroll: 0, anchor: None, icon: null_mut(), shown: None }));
         with(|a| a.tray(h, true));
         let win = h as usize;
         let talk = std::thread::spawn(move || {

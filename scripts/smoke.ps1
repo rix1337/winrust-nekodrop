@@ -124,7 +124,8 @@ Tray 0x400
 Until 'a second click closes it' { -not (Open) }
 State 'asking'
 Until 'opens by itself for a request' { Open }
-Start-Sleep 1; Shot 'asking'
+Click 240 119; Start-Sleep 1; Shot 'asking'
+Check 'a click in that very moment does not accept it' (-not (Called 'receive_answer {"accept":true,"request":"rx"}'))
 Click 240 119
 Until 'accepts' { Called 'receive_answer {"accept":true,"request":"rx"}' }
 Start-Sleep 2; Shot 'receiving'
