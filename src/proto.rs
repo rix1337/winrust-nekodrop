@@ -29,6 +29,15 @@ pub struct Ask {
     pub receiving: bool,
 }
 
+/// Something that has arrived.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Arrived {
+    pub id: String, // in NekoDrop's history
+    pub name: String,
+    pub peer: String,
+    pub link: bool, // an address, not a file
+}
+
 /// What the panel shows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
@@ -54,6 +63,8 @@ pub enum Do {
     Clipboard { device: String },
     Answer { request: String, accept: bool },
     Cancel { device: String },
+    /// Shows a file in its folder, or opens a link.
+    Reveal(Arrived),
 }
 
 impl Do {
@@ -64,6 +75,7 @@ impl Do {
             Do::Clipboard { device } => ("send_clipboard", json!({"device": device})),
             Do::Answer { request, accept } => ("receive_answer", json!({"request": request, "accept": accept})),
             Do::Cancel { device } => ("transfer_cancel", json!({"device": device})),
+            Do::Reveal(a) => ("history_item", json!({"id": a.id, "operation": if a.link { "open" } else { "locate" }})),
         }
     }
 }
@@ -129,6 +141,16 @@ fn devices(v: &Value) -> Vec<Device> {
     }).collect();
     all.sort_by_key(|d| (d.ask.is_none(), !d.favorite));
     all
+}
+
+/// What came in, from an answer to `history_list`, in its order.
+pub fn arrived(v: &Value) -> Vec<Arrived> {
+    v["items"].as_array().into_iter().flatten().filter(|r| r["direction"] == "received" && r["status"] == "done").map(|r| Arrived {
+        id: text(&r["id"]),
+        name: text(&r["name"]),
+        peer: text(&r["peer"]),
+        link: r["paths"].as_array().is_none_or(|p| p.is_empty()),
+    }).collect()
 }
 
 /// The protocol's name as its own system shows it.
@@ -197,6 +219,18 @@ mod tests {
         assert!(d[1].busy && d[1].progress == 0.42 && d[1].ask.is_none());
         assert_eq!((d[2].protocol.as_str(), d[2].available), ("Quick Share", true));
         assert_eq!(view(Ok(json!({})), true), View::Devices(vec![]));
+    }
+
+    #[test]
+    fn only_what_really_arrived_counts() {
+        let a = arrived(&json!({"items": [
+            {"id": "1", "name": "IMG_1.jpg", "peer": "iPhone", "direction": "received", "status": "done", "paths": ["C:\\IMG_1.jpg"]},
+            {"id": "2", "direction": "sent", "status": "done"}, {"id": "3", "direction": "received", "status": "failed"},
+            {"id": "4", "name": "example.org", "peer": "Pixel", "direction": "received", "status": "done", "paths": []},
+        ]}));
+        assert_eq!(a.iter().map(|a| (a.id.as_str(), a.link)).collect::<Vec<_>>(), [("1", false), ("4", true)]);
+        assert_eq!(Do::Reveal(a[0].clone()).call(), ("history_item", json!({"id": "1", "operation": "locate"})));
+        assert!(arrived(&json!({})).is_empty());
     }
 
     #[test]

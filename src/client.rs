@@ -1,5 +1,5 @@
 //! The thread that talks to NekoDrop, through the `nekodrop-mcp.exe` it installs: NekoDrop answers no other program.
-use crate::{proto::{self, Do, View}, win};
+use crate::{proto::{self, Arrived, Do, View}, win};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -95,6 +95,7 @@ impl Client {
             self.bridge = None; // and with it the file its setup would want to replace
             return Err(View::Closed);
         }
+        self.bridge.take_if(|b| !matches!(b.child.try_wait(), Ok(None))); // it has ended by itself
         if self.bridge.is_none() { self.bridge = Bridge::start(&exe); }
         let Some(answer) = self.bridge.as_mut().and_then(|b| b.call(tool, args)) else {
             self.bridge = None;
@@ -112,6 +113,11 @@ impl Client {
         self.call("devices_list", json!({})).map_or_else(|v| v, |v| proto::view(Ok(v), true))
     }
 
+    /// Everything in NekoDrop's history that came in. `None`: it did not say.
+    fn arrived(&mut self) -> Option<Vec<Arrived>> {
+        self.call("history_list", json!({"query": ""})).ok().map(|v| proto::arrived(&v))
+    }
+
     /// `Err`: why it did not work, when NekoDrop said so.
     pub fn act(&mut self, what: &Do) -> Result<(), Option<String>> {
         let (tool, args) = what.call();
@@ -119,12 +125,20 @@ impl Client {
     }
 }
 
-/// Runs until the window is gone. `tell` passes on every new view, and how each `Do` went.
-pub fn run(own: String, asks: Receiver<Ask>, view: impl Fn(View), done: impl Fn(Result<(), Option<String>>)) {
+/// Runs until the window is gone. The others pass on every new view, what has arrived since, and how each `Do` went.
+pub fn run(own: String, asks: Receiver<Ask>, view: impl Fn(View), news: impl Fn(Arrived), done: impl Fn(Result<(), Option<String>>)) {
     let mut c = Client::new(own);
     let (mut last, mut open) = (None, false);
+    let mut known: Option<Vec<String>> = None; // what had arrived already
     loop {
         let v = c.look();
+        // also for what NekoDrop accepts without asking, or what is through before the next look
+        if matches!(v, View::Devices(_)) && let Some(all) = c.arrived() {
+            if let Some(known) = &known {
+                all.iter().filter(|a| !known.contains(&a.id)).for_each(|a| news(a.clone()));
+            }
+            known = Some(all.into_iter().map(|a| a.id).collect());
+        }
         // with nothing to talk to, once in 5 s is enough; a request should show at once
         let wait = match (&v, open) { (View::Devices(_), true) => 700, (_, true) => 1500, (View::Devices(_), false) => 2000, _ => 5000 };
         if last.as_ref() != Some(&v) {

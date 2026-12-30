@@ -89,7 +89,7 @@ Copy-Item $Fake "$dir\nekodrop-mcp.exe"
 function State($s) { Set-Content "$dir\state.txt" $s }
 function Called($line) { (Test-Path "$dir\calls.txt") -and ((Get-Content "$dir\calls.txt") -contains $line) }
 New-Item -ItemType Directory -Force "$env:APPDATA\NekoDrop Bar" | Out-Null
-Set-Content "$env:APPDATA\NekoDrop Bar\nekodrop-bar.ini" "OpenOnRequest=1`nNekoDropFolder=$dir"
+Set-Content "$env:APPDATA\NekoDrop Bar\nekodrop-bar.ini" "Alert=1`nNekoDropFolder=$dir"
 [void][W]::SetCursorPos(20, 400)
 
 State 'readonly'
@@ -123,18 +123,26 @@ Check 'does not send a folder' ((Get-Content "$dir\calls.txt" | Where-Object { $
 Tray 0x400
 Until 'a second click closes it' { -not (Open) }
 State 'asking'
-Until 'opens by itself for a request' { Open }
+Until 'alerts by itself for a request' { Open }
 Click 240 119; Start-Sleep 1; Shot 'asking'
 Check 'a click in that very moment does not accept it' (-not (Called 'receive_answer {"accept":true,"request":"rx"}'))
 Click 240 119
 Until 'accepts' { Called 'receive_answer {"accept":true,"request":"rx"}' }
 Start-Sleep 2; Shot 'receiving'
+Start-Sleep 5; Shot 'arrived'
+Click 240 119
+Until 'shows the file that arrived' { Called 'history_item {"id":"new","operation":"locate"}' }
+Until 'closes the alert after that' { -not (Open) }
+Tray 0x400; Until 'opens in full again' { Open }
 State 'many'; Start-Sleep 2; Shot 'many'
 Tray 0x7B 700 700; Start-Sleep 1; Shot 'menu'; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500
+Check 'the menu closes the panel' (-not (Open))
+Tray 0x400; Until 'opens again' { Open }
 State 'off'; Start-Sleep 3; Shot 'off'
 Get-Process nekodrop-mcp | Stop-Process -Force
-State 'devices'; Start-Sleep 4; Shot 'recovered'
-Check 'starts the bridge again after it died' (Get-Process nekodrop-mcp -ErrorAction SilentlyContinue)
+State 'devices'
+Until 'starts the bridge again after it died' { Get-Process nekodrop-mcp -ErrorAction SilentlyContinue }
+Start-Sleep 2; Shot 'recovered'
 
 $q = Get-Process nekodrop-bar
 Check 'still the same process' ($q.Id -eq $p.Id)

@@ -11,7 +11,8 @@ NekoDrop brings AirDrop, Quick Share, LocalSend and more to Windows. This small 
 - Click the tray icon to see the devices nearby.
 - Click a device to pick files, or drop files on it. Drop them elsewhere on the panel to choose the device afterwards.
 - Send the clipboard with one button.
-- Accept or decline what others want to send. The panel opens by itself for a request (you can turn that off), and the icon gets a red dot.
+- Alerts you like AirDrop does: a sound and a small card with **Accept** and **Decline**, then the progress, then a button that shows the file in its folder. Also for files NekoDrop accepts on its own. Alert and sound can be turned off, and neither interrupts a game or a presentation.
+- The icon gets a red dot while somebody waits for an answer.
 - Progress of every transfer, with a cancel button.
 - Arrow keys, Enter, Ctrl+V and Esc work too.
 - Follows your WinRust style and language live. Also works on the normal Windows taskbar.

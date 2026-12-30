@@ -7,7 +7,8 @@ const NAME: &str = "NekoDrop Bar";
 
 #[derive(Clone, Default)]
 pub struct Config {
-    pub auto: bool,     // open the panel when somebody wants to send something
+    pub auto: bool,     // alert when somebody wants to send something, and when it has arrived
+    pub sound: bool,    // with a sound
     pub folder: String, // NekoDrop's, when it is not where its setup puts it
 }
 
@@ -23,13 +24,13 @@ fn settings_file() -> PathBuf {
 pub fn load() -> Option<Config> {
     let t = std::fs::read_to_string(settings_file()).ok()?;
     let get = |k: &str| t.lines().find_map(|l| l.trim_start_matches('\u{feff}').split_once('=').filter(|(n, _)| n.trim() == k).map(|(_, v)| v.trim()));
-    Some(Config { auto: get("OpenOnRequest") != Some("0"), folder: get("NekoDropFolder").unwrap_or_default().into() })
+    Some(Config { auto: get("Alert") != Some("0"), sound: get("Sound") != Some("0"), folder: get("NekoDropFolder").unwrap_or_default().into() })
 }
 
 pub fn save(c: &Config) {
     let f = settings_file();
     _ = f.parent().map(std::fs::create_dir_all);
-    _ = std::fs::write(f, format!("; NekoDropFolder: only when NekoDrop is not where its setup puts it\nOpenOnRequest={}\nNekoDropFolder={}\n", c.auto as u8, c.folder));
+    _ = std::fs::write(f, format!("; NekoDropFolder: only when NekoDrop is not where its setup puts it\nAlert={}\nSound={}\nNekoDropFolder={}\n", c.auto as u8, c.sound as u8, c.folder));
 }
 
 /// The Windows language, or the one picked in WinRust.

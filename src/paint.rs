@@ -1,5 +1,5 @@
 //! Draws the panel into a picture, from the same list of places the mouse uses.
-use crate::{layout::{Hit, Item, Layout, Rect, WIDTH, fixable}, look::Look, proto::{Device, View}, text::{Lang, text}, win::wide};
+use crate::{layout::{Hit, Item, Layout, Rect, WIDTH, fixable}, look::Look, proto::{Arrived, Device, View}, text::{Lang, text}, win::wide};
 use std::ptr::null_mut;
 use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
 use winrust_common::style::{self, mix};
@@ -13,6 +13,7 @@ pub struct Scene<'a> {
     pub hot: Option<Hit>,
     pub key: Option<Hit>, // where the arrow keys are
     pub staged: usize,
+    pub arrived: Option<&'a Arrived>,
     pub note: Option<&'a str>,
 }
 
@@ -132,11 +133,11 @@ impl Painter<'_> {
         self.write(t, r, 13, 600, ink, CENTER);
     }
 
-    fn face(&mut self, d: &Device, x: i32, y: i32) {
+    fn face(&mut self, name: &str, x: i32, y: i32) {
         let l = self.s.look;
         let r = Rect::new(x, y, 36, 36);
         self.fill(r, 18, mix(l.card, l.accent, 0.28));
-        let first = d.name.chars().next().map_or("?".into(), |c| c.to_uppercase().to_string());
+        let first = name.chars().next().map_or("?".into(), |c| c.to_uppercase().to_string());
         self.write(&first, r, 15, 600, l.text, CENTER);
     }
 
@@ -156,7 +157,7 @@ impl Painter<'_> {
         } else {
             self.fill(r, 8, if over { l.hover } else { l.card });
         }
-        self.face(d, r.x + 10, r.y + 10);
+        self.face(&d.name, r.x + 10, r.y + 10);
         let ink = if d.available || d.busy { l.text } else { l.dim };
         let (x, w) = (r.x + 56, r.w - 56 - 46);
         self.write(&d.name, Rect::new(x, r.y + 8, w, 20), 14, 600, ink, LEFT);
@@ -173,25 +174,28 @@ impl Painter<'_> {
         }
     }
 
-    fn ask(&mut self, i: usize, d: &Device, r: Rect) {
+    /// Something that comes in: from whom, what, and two buttons or how far it is.
+    fn card(&mut self, r: Rect, name: &str, what: &str, below: Result<[(Hit, String); 2], f32>) {
         let l = self.s.look;
-        let Some(a) = &d.ask else { return };
         self.fill(r, 8, l.accent);
         self.fill(Rect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 7, l.card);
-        self.face(d, r.x + 10, r.y + 10);
+        self.face(name, r.x + 10, r.y + 10);
         let (x, w) = (r.x + 56, r.w - 68);
-        self.write(&d.name, Rect::new(x, r.y + 8, w, 20), 14, 600, l.text, LEFT);
-        let wants = if a.receiving { a.status.clone() } else if a.wants.is_empty() { self.t("Wants") } else { a.wants.clone() };
-        self.write(&wants, Rect::new(x, r.y + 27, w, 18), 12, 400, l.dim, LEFT);
-        if a.receiving {
-            self.bar(r.x + 12, r.y + 68, r.w - 24, a.progress);
-            return;
+        self.write(name, Rect::new(x, r.y + 8, w, 20), 14, 600, l.text, LEFT);
+        self.write(what, Rect::new(x, r.y + 27, w, 18), 12, 400, l.dim, LEFT);
+        match below {
+            Err(part) => self.bar(r.x + 12, r.y + 68, r.w - 24, part),
+            Ok(buttons) => for ((h, t), main) in buttons.into_iter().zip([false, true]) {
+                if let Some((_, at)) = self.s.layout.hits.iter().find(|(x, _)| *x == h) { self.button(h, *at, &t, main); }
+            },
         }
-        for (h, key, main) in [(Hit::Decline(i), "Decline", false), (Hit::Accept(i), "Accept", true)] {
-            let w = (r.w - 24 - 8) / 2;
-            let x = r.x + 12 + if main { w + 8 } else { 0 };
-            self.button(h, Rect::new(x, r.y + 56, w, 30), &self.t(key), main);
-        }
+    }
+
+    fn ask(&mut self, i: usize, d: &Device, r: Rect) {
+        let Some(a) = &d.ask else { return };
+        if a.receiving { return self.card(r, &d.name, &a.status, Err(a.progress)); }
+        let wants = if a.wants.is_empty() { self.t("Wants") } else { a.wants.clone() };
+        self.card(r, &d.name, &wants, Ok([(Hit::Decline(i), self.t("Decline")), (Hit::Accept(i), self.t("Accept"))]));
     }
 
     fn message(&mut self, r: Rect) {
@@ -241,6 +245,10 @@ impl Painter<'_> {
                     self.write(&t, Rect::new(r.x + 12, r.y, r.w - 48, r.h), 13, 600, l.text, LEFT);
                     self.small(Hit::Unstage, Rect::new(r.x + r.w - 30, r.y + 4, 26, 26), '\u{E711}');
                 }
+                Item::Arrived(r) => if let Some(a) = s.arrived {
+                    let show = self.t(if a.link { "RevealLink" } else { "Reveal" });
+                    self.card(r, &a.peer, &text(s.lang, "Arrived", &a.name), Ok([(Hit::Dismiss, self.t("Dismiss")), (Hit::Reveal, show)]));
+                },
                 Item::Ask(i, r) => self.ask(i, &devices[i], r),
                 Item::Row(i, r) => self.row(i, &devices[i], r),
                 Item::Message(r) => self.message(r),

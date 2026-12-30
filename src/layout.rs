@@ -31,10 +31,12 @@ pub enum Hit {
     Cancel(usize),
     Accept(usize),
     Decline(usize),
+    Dismiss, // what arrived
+    Reveal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Item { Staged(Rect), Ask(usize, Rect), Row(usize, Rect), Message(Rect), Note(Rect) }
+pub enum Item { Staged(Rect), Arrived(Rect), Ask(usize, Rect), Row(usize, Rect), Message(Rect), Note(Rect) }
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Layout {
@@ -45,8 +47,22 @@ pub struct Layout {
     pub scroll: i32, // as far as it goes
 }
 
-/// `staged`: files wait for a device. `scroll`: how far the user has scrolled.
-pub fn layout(view: &View, staged: bool, scroll: i32) -> Layout {
+/// What else there is to show.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct More {
+    pub staged: bool,  // files wait for a device
+    pub arrived: bool, // something came in
+    pub alert: bool,   // only what comes in, not the devices around
+    pub scroll: i32,   // how far the user has scrolled
+}
+
+/// The two buttons of a card.
+fn pair(r: Rect) -> [Rect; 2] {
+    let w = (r.w - 24 - 8) / 2;
+    [r.x + 12, r.x + 12 + w + 8].map(|x| Rect::new(x, r.y + 56, w, 30))
+}
+
+pub fn layout(view: &View, More { staged, arrived, alert, scroll }: More) -> Layout {
     let mut l = Layout::default();
     l.hits.push((Hit::Close, Rect::new(WIDTH - PAD - 30, 9, 30, 30)));
     l.hits.push((Hit::App, Rect::new(WIDTH - PAD - 64, 9, 30, 30)));
@@ -57,8 +73,20 @@ pub fn layout(view: &View, staged: bool, scroll: i32) -> Layout {
         l.hits.push((Hit::Unstage, Rect::new(r.x + r.w - 30, r.y + 4, 26, 26)));
         y += STRIP + GAP;
     }
+    if arrived {
+        let r = Rect::new(PAD, y, WIDTH - 2 * PAD, ASK);
+        l.items.push(Item::Arrived(r));
+        let [no, yes] = pair(r);
+        l.hits.extend([(Hit::Dismiss, no), (Hit::Reveal, yes)]);
+        y += ASK + GAP;
+    }
     let none: &[Device] = &[];
-    let devices = if let View::Devices(d) = view { d.as_slice() } else { none };
+    let mut devices = if let View::Devices(d) = view { d.as_slice() } else { none };
+    if alert { devices = &devices[..devices.iter().take_while(|d| d.ask.is_some()).count()]; } // they come first
+    if alert && devices.is_empty() {
+        l.height = y - GAP + PAD;
+        return l;
+    }
     if devices.is_empty() {
         let r = Rect::new(PAD, y, WIDTH - 2 * PAD, MESSAGE);
         l.items.push(Item::Message(r));
@@ -84,9 +112,9 @@ pub fn layout(view: &View, staged: bool, scroll: i32) -> Layout {
         if let Some(a) = &d.ask {
             l.items.push(Item::Ask(i, r));
             if !a.receiving {
-                let (w, y) = ((r.w - 24 - 8) / 2, r.y + 56);
-                hit(Hit::Decline(i), Rect::new(r.x + 12, y, w, 30));
-                hit(Hit::Accept(i), Rect::new(r.x + 12 + w + 8, y, w, 30));
+                let [no, yes] = pair(r);
+                hit(Hit::Decline(i), no);
+                hit(Hit::Accept(i), yes);
             }
         } else {
             l.items.push(Item::Row(i, r));
@@ -101,6 +129,10 @@ pub fn layout(view: &View, staged: bool, scroll: i32) -> Layout {
     }
     l.list = Some(list);
     y += list.h;
+    if alert {
+        l.height = y + PAD;
+        return l;
+    }
     l.items.push(Item::Note(Rect::new(PAD, y, WIDTH - 2 * PAD, 32)));
     l.height = y + 32;
     l
@@ -123,7 +155,7 @@ impl Layout {
 
     /// What the arrow keys go through: one stop for each device.
     pub fn stops(&self) -> Vec<Hit> {
-        self.hits.iter().map(|h| h.0).filter(|h| matches!(h, Hit::Row(_) | Hit::Cancel(_) | Hit::Accept(_) | Hit::Decline(_) | Hit::Fix)).collect()
+        self.hits.iter().map(|h| h.0).filter(|h| matches!(h, Hit::Row(_) | Hit::Cancel(_) | Hit::Accept(_) | Hit::Decline(_) | Hit::Dismiss | Hit::Reveal | Hit::Fix)).collect()
     }
 }
 
@@ -138,7 +170,7 @@ mod tests {
 
     #[test]
     fn a_button_wins_over_its_row() {
-        let l = layout(&some(2), false, 0);
+        let l = layout(&some(2), More { staged: false, scroll: 0, ..More::default() });
         assert_eq!(l.hit(40, HEAD + 10), Some(Hit::Row(0)));
         assert_eq!(l.hit(WIDTH - PAD - 20, HEAD + ROW + GAP + 20), Some(Hit::Clipboard(1)));
         assert_eq!(l.device(WIDTH - PAD - 20, HEAD + ROW + GAP + 20), Some(1));
@@ -148,32 +180,43 @@ mod tests {
 
     #[test]
     fn staged_files_leave_the_whole_row_to_them() {
-        let l = layout(&some(1), true, 0);
+        let l = layout(&some(1), More { staged: true, scroll: 0, ..More::default() });
         assert_eq!(l.hit(WIDTH - PAD - 20, HEAD + STRIP + GAP + 20), Some(Hit::Row(0)));
     }
 
     #[test]
     fn a_long_list_scrolls_to_its_end_and_no_further() {
-        let l = layout(&some(20), false, 9999);
+        let l = layout(&some(20), More { staged: false, scroll: 9999, ..More::default() });
         let list = l.list.unwrap();
         assert_eq!((list.h, l.scroll), (MAX_LIST, 20 * (ROW + GAP) - GAP - MAX_LIST));
         assert_eq!(l.device(40, list.y + list.h - 5), Some(19));
         assert!(l.hits.iter().all(|(h, r)| matches!(h, Hit::Close | Hit::App) || (r.y >= list.y && r.y + r.h <= list.y + list.h)));
-        assert_eq!(layout(&some(20), false, -50).scroll, 0);
+        assert_eq!(layout(&some(20), More { staged: false, scroll: -50, ..More::default() }).scroll, 0);
     }
 
     #[test]
     fn a_request_has_two_buttons_until_it_is_answered() {
         let ask = |receiving| View::Devices(vec![Device { ask: Some(Ask { receiving, ..Ask::default() }), ..Device::default() }]);
-        assert_eq!(layout(&ask(false), false, 0).stops(), [Hit::Decline(0), Hit::Accept(0)]); // Enter must not accept by accident
-        assert_eq!(layout(&ask(true), false, 0).stops(), []);
+        assert_eq!(layout(&ask(false), More { staged: false, scroll: 0, ..More::default() }).stops(), [Hit::Decline(0), Hit::Accept(0)]); // Enter must not accept by accident
+        assert_eq!(layout(&ask(true), More { staged: false, scroll: 0, ..More::default() }).stops(), []);
+    }
+
+    #[test]
+    fn an_alert_shows_only_what_comes_in() {
+        let view = View::Devices(vec![Device { ask: Some(Ask::default()), ..Device::default() }, Device { available: true, ..Device::default() }]);
+        let l = layout(&view, More { alert: true, ..More::default() });
+        assert_eq!((l.stops(), l.height), (vec![Hit::Decline(0), Hit::Accept(0)], HEAD + ASK + PAD));
+        let l = layout(&some(3), More { alert: true, arrived: true, ..More::default() });
+        assert_eq!((l.stops(), l.height), (vec![Hit::Dismiss, Hit::Reveal], HEAD + ASK + PAD));
+        let l = layout(&some(1), More { arrived: true, ..More::default() });
+        assert_eq!(l.stops(), [Hit::Dismiss, Hit::Reveal, Hit::Row(0)]);
     }
 
     #[test]
     fn every_problem_has_a_way_out() {
         for v in [View::Missing, View::NoBridge, View::Closed, View::Off, View::ReadOnly, View::Failed(String::new())] {
-            assert_eq!(layout(&v, false, 0).stops(), [Hit::Fix], "{v:?}");
+            assert_eq!(layout(&v, More { staged: false, scroll: 0, ..More::default() }).stops(), [Hit::Fix], "{v:?}");
         }
-        assert_eq!(layout(&View::Looking, false, 0).stops(), []);
+        assert_eq!(layout(&View::Looking, More::default()).stops(), []);
     }
 }

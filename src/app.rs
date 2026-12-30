@@ -1,9 +1,10 @@
 //! The panel's window, which is also the one behind the tray icon.
-use crate::{client::{self, Ask, Client}, icon, layout::{Hit, Layout, WIDTH, layout}, look, paint::{self, Scene}, proto::{self, Device, Do, Refused, View}, setup::{self, Config}, text::{Lang, text}, win::*};
+use crate::{client::{self, Ask, Client}, icon, layout::{Hit, Layout, More, WIDTH, layout}, look, paint::{self, Scene}, proto::{self, Arrived, Device, Do, Refused, View}, setup::{self, Config}, text::{Lang, text}, win::*};
 use std::{cell::RefCell, path::Path, ptr::{null, null_mut}, sync::mpsc::{Sender, channel}, time::{Duration, Instant}};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::{Dwm::DwmSetWindowAttribute, Gdi::*},
+    Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC},
     System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
     UI::{Controls::{Dialogs::*, WM_MOUSELEAVE}, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
@@ -14,10 +15,14 @@ const ID: u32 = 1;
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_VIEW: u32 = WM_APP + 2; // from the talking thread, lparam: Box<View>
 const WM_DONE: u32 = WM_APP + 3; // from the talking thread, lparam: Box<Result<(), Option<String>>>
+const WM_NEWS: u32 = WM_APP + 4; // from the talking thread, lparam: Box<Arrived>
 const NIN_SELECT: u32 = WM_USER;
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 const NOTE: usize = 1; // the timer that takes a note away
 const NOTE_TIME: u32 = 5000;
+const LEAVE: usize = 2; // the timer that closes an alert, or takes away what arrived
+const ARRIVED_TIME: u32 = 8000;
+const GONE_TIME: u32 = 2500; // after a request: whether it arrived is known a moment later
 const SETTLE: Duration = Duration::from_millis(700);
 // what a second copy of the program passes on, in WM_COPYDATA
 const SHOW: usize = 1;
@@ -33,6 +38,8 @@ struct App {
     known: Vec<String>, // requests that opened the panel already
     moved: Option<Instant>, // when a request last pushed the rows down
     staged: Vec<String>,
+    arrived: Option<Arrived>,
+    alert: bool, // opened by itself, and shows only what comes in
     note: Option<(String, Instant)>,
     hot: Option<Hit>,
     key: Option<Hit>,
@@ -56,7 +63,7 @@ fn say_key(key: &str, arg: &str) -> String {
 }
 
 impl App {
-    fn layout(&self) -> Layout { layout(&self.view, !self.staged.is_empty(), self.scroll) }
+    fn layout(&self) -> Layout { layout(&self.view, More { staged: !self.staged.is_empty(), arrived: self.arrived.is_some(), alert: self.alert, scroll: self.scroll }) }
 
     fn device(&self, i: usize) -> Option<&Device> {
         if let View::Devices(d) = &self.view { d.get(i) } else { None }
@@ -65,6 +72,11 @@ impl App {
     fn asking(&self) -> impl Iterator<Item = &Device> {
         let none: &[Device] = &[];
         (if let View::Devices(d) = &self.view { d.as_slice() } else { none }).iter().filter(|d| d.ask.as_ref().is_some_and(|a| !a.receiving))
+    }
+
+    /// Somebody wants to send something, or is sending it.
+    fn incoming(&self) -> bool {
+        matches!(&self.view, View::Devices(d) if d.iter().any(|d| d.ask.is_some()))
     }
 
     fn tip(&self) -> String {
@@ -149,6 +161,33 @@ unsafe fn place(h: HWND) {
     }
 }
 
+/// Like AirDrop's: small, with a sound, and without taking the keyboard.
+unsafe fn alert(h: HWND) {
+    let Some((auto, sound)) = with(|a| (a.config.auto, a.config.sound)) else { return };
+    let mut state = 0;
+    unsafe { SHQueryUserNotificationState(&mut state) };
+    // not over a game or a presentation: the dot on the icon has to do
+    if !auto || matches!(state, QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE) { return; }
+    unsafe {
+        if sound { PlaySoundW(wide("Notification.Default").as_ptr(), null_mut(), SND_ALIAS | SND_ASYNC); }
+        if !visible(h) {
+            with(|a| a.alert = true);
+            show(h, false);
+        }
+    }
+}
+
+/// All of the panel, also when an alert is open.
+unsafe fn show_all(h: HWND) {
+    with(|a| a.alert = false);
+    unsafe { show(h, true) };
+}
+
+/// Closes an alert when there is nothing more to it. `wait`: how long that takes.
+unsafe fn leave(h: HWND, wait: u32) {
+    unsafe { SetTimer(h, LEAVE, wait, None) };
+}
+
 unsafe fn show(h: HWND, activate: bool) {
     unsafe {
         place(h);
@@ -163,6 +202,7 @@ unsafe fn hide(h: HWND) {
     with(|a| {
         (a.hot, a.key, a.note, a.scroll) = (None, None, None, 0);
         a.staged.clear();
+        (a.arrived, a.alert) = (None, false);
         a.asks.send(Ask::Open(false))
     });
 }
@@ -258,6 +298,11 @@ unsafe fn click(h: HWND, hit: Hit) {
             }
             Hit::Clipboard(i) => act(id(i).map(|device| Do::Clipboard { device })),
             Hit::Cancel(i) => act(id(i).map(|device| Do::Cancel { device })),
+            Hit::Dismiss | Hit::Reveal => {
+                let what = with(|a| a.arrived.take()).flatten().filter(|_| hit == Hit::Reveal);
+                act(what.map(Do::Reveal));
+                if with(|a| a.alert && !a.incoming()) == Some(true) { hide(h) } else { changed(h) }
+            }
             Hit::Accept(i) => act(request(i).map(|request| Do::Answer { request, accept: true })),
             Hit::Decline(i) => act(request(i).map(|request| Do::Answer { request, accept: false })),
         }
@@ -292,7 +337,7 @@ unsafe fn key(h: HWND, k: u16) {
 }
 
 unsafe fn menu(h: HWND, x: i32, y: i32) {
-    let Some((lang, auto)) = with(|a| (a.lang, a.config.auto)) else { return };
+    let Some((lang, auto, sound)) = with(|a| (a.lang, a.config.auto, a.config.sound)) else { return };
     let t = |k: &str| wide(&text(lang, k, ""));
     unsafe {
         style::set_menu_theme(look::is_light(look::now().bg));
@@ -304,6 +349,7 @@ unsafe fn menu(h: HWND, x: i32, y: i32) {
         SetMenuDefaultItem(m, 1, 0);
         line();
         row(3, "MenuAuto", auto);
+        if auto { row(8, "MenuSound", sound); }
         row(4, "Startup", setup::starts_with_windows());
         if setup::has_winrust() { row(5, "Search", setup::has_commands()); }
         line();
@@ -315,9 +361,10 @@ unsafe fn menu(h: HWND, x: i32, y: i32) {
         PostMessageW(h, WM_NULL, 0, 0);
         DestroyMenu(m);
         match id {
-            1 => show(h, true),
+            1 => show_all(h),
             2 => open_nekodrop(h),
             3 => { with(|a| { a.config.auto = !auto; setup::save(&a.config) }); }
+            8 => { with(|a| { a.config.sound = !sound; setup::save(&a.config) }); }
             4 => setup::set_start_with_windows(!setup::starts_with_windows()),
             5 => setup::set_commands(!setup::has_commands()),
             6 => { say(null_mut(), concat!("NekoDrop Bar ", env!("CARGO_PKG_VERSION"), "\n\nhttps://github.com/rix1337/winrust-nekodrop\nMIT / Apache-2.0"), MB_ICONINFORMATION); }
@@ -337,13 +384,29 @@ unsafe fn new_view(h: HWND, v: View) {
         // the list may have moved under the keyboard: a request must not get an Enter meant for something else
         a.key = None;
         unsafe { a.tray(h, false) };
-        new && a.config.auto
+        (new, a.alert && !a.incoming() && a.arrived.is_none())
     });
     unsafe {
-        if open == Some(true) && !visible(h) { show(h, false) } else { changed(h) }
+        let Some((new, over)) = open else { return };
+        if new { alert(h); }
+        if over { leave(h, GONE_TIME) }
+        changed(h);
         // the mouse has not moved, but what is under it may have
         let mut p = POINT::default();
         if visible(h) && GetCursorPos(&mut p) != 0 && WindowFromPoint(p) == h { ScreenToClient(h, &mut p); hover(h, p) }
+    }
+}
+
+unsafe fn news(h: HWND, what: Arrived) {
+    let same = with(|a| {
+        a.moved = Some(Instant::now());
+        a.arrived = Some(what);
+        a.alert // it was asked for a moment ago, with a sound
+    });
+    unsafe {
+        if same != Some(true) { alert(h); }
+        if visible(h) { leave(h, ARRIVED_TIME) } else { with(|a| a.arrived = None); }
+        changed(h);
     }
 }
 
@@ -390,7 +453,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                 match l as u32 & 0xFFFF {
                     NIN_SELECT | NIN_KEYSELECT => {
                         with(|a| a.anchor = Some(at));
-                        if visible(h) { hide(h) } else { show(h, true) }
+                        if visible(h) && with(|a| a.alert) != Some(true) { hide(h) } else { show_all(h) }
                     }
                     WM_CONTEXTMENU => {
                         with(|a| a.anchor = Some(at));
@@ -401,6 +464,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                 }
             }
             WM_VIEW => new_view(h, *Box::from_raw(l as *mut View)),
+            WM_NEWS => news(h, *Box::from_raw(l as *mut Arrived)),
             WM_DONE => {
                 let r = *Box::from_raw(l as *mut Result<(), Option<String>>);
                 match r {
@@ -415,7 +479,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                     let l = a.layout();
                     a.scroll = l.scroll;
                     let note = a.note.as_ref().map(|n| n.0.as_str());
-                    paint::paint(dc, &Scene { view: &a.view, layout: &l, look: look::now(), lang: a.lang, dpi: GetDpiForWindow(h) as i32, hot: a.hot, key: a.key, staged: a.staged.len(), note });
+                    paint::paint(dc, &Scene { view: &a.view, layout: &l, look: look::now(), lang: a.lang, dpi: GetDpiForWindow(h) as i32, hot: a.hot, key: a.key, staged: a.staged.len(), arrived: a.arrived.as_ref(), note });
                 });
                 EndPaint(h, &p);
             }
@@ -424,6 +488,19 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                 KillTimer(h, NOTE);
                 with(|a| a.note.take_if(|n| n.1.elapsed() >= Duration::from_millis(NOTE_TIME as u64 - 100)));
                 redraw(h);
+            }
+            WM_TIMER if w == LEAVE => {
+                let mut p = POINT::default();
+                if GetCursorPos(&mut p) != 0 && WindowFromPoint(p) == h { return 0; } // somebody is reading: try again
+                KillTimer(h, LEAVE);
+                match with(|a| (a.alert, a.incoming())) {
+                    Some((true, false)) => hide(h),
+                    Some((_, _)) => {
+                        with(|a| a.arrived = None);
+                        changed(h);
+                    }
+                    None => {}
+                }
             }
             WM_MOUSEMOVE => {
                 TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 });
@@ -449,10 +526,10 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                 let c = &*(l as *const COPYDATASTRUCT);
                 let t = if c.lpData.is_null() { String::new() } else { String::from_utf16_lossy(std::slice::from_raw_parts(c.lpData.cast::<u16>(), c.cbData as usize / 2)) };
                 match c.dwData {
-                    SHOW => show(h, true),
+                    SHOW => show_all(h),
                     QUIT => { PostMessageW(h, WM_CLOSE, 0, 0); }
                     FILES => {
-                        show(h, true);
+                        show_all(h);
                         stage(h, t.lines().map(String::from).collect());
                     }
                     _ => {}
@@ -500,7 +577,7 @@ pub fn run() {
     let at = |a: &str| args.iter().position(|x| x.eq_ignore_ascii_case(a));
     let has = |a: &str| at(a).is_some();
     let loaded = setup::load();
-    let config = loaded.clone().unwrap_or(Config { auto: true, ..Config::default() });
+    let config = loaded.clone().unwrap_or(Config { auto: true, sound: true, ..Config::default() });
     if let Some(i) = at("--check") {
         // for bug reports: what the panel would show, without names
         let v = match Client::new(config.folder).look() { View::Devices(d) => format!("Devices: {}", d.len()), v => format!("{v:?}") };
@@ -530,12 +607,12 @@ pub fn run() {
         if h.is_null() { return; }
         let (tx, rx) = channel();
         let folder = config.folder.clone();
-        APP.set(Some(App { config, lang: setup::language(), view: View::Looking, asks: tx, known: vec![], moved: None, staged: vec![], note: None, hot: None, key: None, scroll: 0, anchor: None, icon: null_mut(), shown: None }));
+        APP.set(Some(App { config, lang: setup::language(), view: View::Looking, asks: tx, known: vec![], moved: None, staged: vec![], arrived: None, alert: false, note: None, hot: None, key: None, scroll: 0, anchor: None, icon: null_mut(), shown: None }));
         with(|a| a.tray(h, true));
         let win = h as usize;
         let talk = std::thread::spawn(move || {
             let post = |m, p: *mut core::ffi::c_void| { PostMessageW(win as HWND, m, 0, p as LPARAM); };
-            client::run(folder, rx, |v| post(WM_VIEW, Box::into_raw(Box::new(v)).cast()), |r| post(WM_DONE, Box::into_raw(Box::new(r)).cast()));
+            client::run(folder, rx, |v| post(WM_VIEW, Box::into_raw(Box::new(v)).cast()), |a| post(WM_NEWS, Box::into_raw(Box::new(a)).cast()), |r| post(WM_DONE, Box::into_raw(Box::new(r)).cast()));
         });
         setup::refresh();
         if loaded.is_none() {
