@@ -1,9 +1,9 @@
 name = "NekoDrop Bar"
 description = "AirDrop, Quick Share and LocalSend devices next to the tray. Click a device or drop files on it to send, and accept incoming files from a small alert. Needs NekoDrop 3.8.2 or later with its AI assistant switch 'Allow changes' on."
 category = "Tools"
-version = "1.0.1"
-download = "https://github.com/rix1337/winrust-nekodrop/releases/download/v1.0.1/nekodrop-bar-x64.zip"
-sha256 = "4c53a98832eb12ad89538277a889469a0ca90051c28b06388a4708619d57bacf"
+version = "1.0.2"
+download = "https://github.com/rix1337/winrust-nekodrop/releases/download/v1.0.2/nekodrop-bar-x64.zip"
+sha256 = "8d5dd419c15e48c8b6b485fffeb47f0c6f7c54ce11b728f6d510daaefd599533"
 icon = "media/icon.png"
 screenshots = ["media/request.png", "media/files.png"]
 permissions = ["clipboard", "registry-hkcu", "starts nekodrop-mcp.exe"]
